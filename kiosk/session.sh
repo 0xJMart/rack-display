@@ -5,6 +5,7 @@ set -u
 
 # The screen may have no power when cage starts, or be replugged later, so keep checking and
 # rotate any output whose transform isn't the one asked for.
+loops=
 if [ -n "${KIOSK_ROTATE:-}" ] && [ "$KIOSK_ROTATE" != "0" ]; then
   (
     while :; do
@@ -16,6 +17,7 @@ if [ -n "${KIOSK_ROTATE:-}" ] && [ "$KIOSK_ROTATE" != "0" ]; then
       sleep 5
     done
   ) &
+  loops="$loops $!"
 fi
 
 # Chromium sometimes loses its GPU context after a week or so up: every frame then logs
@@ -46,5 +48,9 @@ awk -v pid="$pid" '
     [ "$(date +%H%M)" = 0400 ] && echo "watchdog: nightly restart" >&2 && kill "$pid"
   done
 ) &
+loops="$loops $!"
 
 wait "$pid"
+# cage only exits once every copy of its child's pipe is closed, and the loops above inherited
+# one, so stop them (and their sleeps) too.
+for l in $loops; do kill "$l" $(pgrep -P "$l"); done 2>/dev/null
